@@ -1,0 +1,3 @@
+compute-sanitizer - catches oob / misalinged read writes, races between threads for shared mem, rading device memory not yet written etc e.g `compute-sanitizer ./vecadd`
+
+nvprof -> basic gpu and api timings e.g `nvprof ./vecadd`
