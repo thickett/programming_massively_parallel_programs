@@ -97,6 +97,11 @@ additions where they make sense. Keep each one bite-sized (minutes, not hours):
   RAII wrappers for device memory, `const` correctness, `std::span`, error-checking
   macros, header/source separation, a shared `common/` header for helpers used across chapters,
   and CMake when single-file `nvcc` commands become clumsy.
+- **Prefer modern C++ and CUDA over C style.** The book often uses C-style code (`malloc`,
+  `(float *)` casts, `(void **)&ptr`, raw `new`/`delete`). When it does, say what the modern
+  equivalent is and use that by default: `std::vector`, `static_cast`, templated
+  `cudaMalloc(&ptr, ...)`, smart pointers / RAII wrappers, `constexpr`, `auto`. Explain the C
+  style just enough for me to read the book and older code.
 - **Error checking everywhere**: wrap every CUDA call in a `CHECK(...)` macro, and check for
   kernel launch errors with `CHECK(cudaGetLastError())` after launches. I like this pattern; use it by default.
   - **Later, not yet**: when the time feels right, teach me how the same thing can be done
