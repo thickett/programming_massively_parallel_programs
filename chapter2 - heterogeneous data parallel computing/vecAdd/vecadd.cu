@@ -23,9 +23,34 @@ __global__ void vecAddKernel(float *a, float *b, float *c, int n)
     }
 }
 
-void vecAdd(float *a, float *b, float *c, int n)
+void initInputs(float *a, float *b, int n)
 {
-    const size_t bytes = n * sizeof(float);
+    for (int i = 0; i < n; i++)
+    {
+        a[i] = 1.0f;
+        b[i] = 2.0f;
+    }
+}
+bool checkResults(const float *c, int n)
+{
+    for (int i = 0; i < n; i++)
+    {
+        if (c[i] != 3.0f)
+        {
+            fprintf(stderr, "FAIL: c[%d] = %f, expected 3.0\n", i, c[i]);
+            return false;
+        }
+    }
+    printf("SUCCESS: all %d results correct\n", n);
+    return true;
+}
+
+bool vecAdd(int n, size_t bytes)
+{
+    std::vector<float> a(n, 1.0f);
+    std::vector<float> b(n, 2.0f);
+    std::vector<float> c(n);
+
     float *a_d = nullptr;
     float *b_d = nullptr;
     float *c_d = nullptr;
@@ -35,8 +60,8 @@ void vecAdd(float *a, float *b, float *c, int n)
     CHECK(cudaMalloc(&b_d, bytes));
     CHECK(cudaMalloc(&c_d, bytes));
 
-    CHECK(cudaMemcpy(a_d, a, bytes, cudaMemcpyHostToDevice));
-    CHECK(cudaMemcpy(b_d, b, bytes, cudaMemcpyHostToDevice));
+    CHECK(cudaMemcpy(a_d, a.data(), bytes, cudaMemcpyHostToDevice));
+    CHECK(cudaMemcpy(b_d, b.data(), bytes, cudaMemcpyHostToDevice));
 
     // setup shape of kernel launch
     const int block_size = 256;
@@ -44,32 +69,38 @@ void vecAdd(float *a, float *b, float *c, int n)
 
     vecAddKernel<<<n_blocks, block_size>>>(a_d, b_d, c_d, n);
 
-    CHECK(cudaMemcpy(c, c_d, bytes, cudaMemcpyDeviceToHost));
+    CHECK(cudaMemcpy(c.data(), c_d, bytes, cudaMemcpyDeviceToHost));
     CHECK(cudaGetLastError());
     CHECK(cudaDeviceSynchronize());
-
+    bool result = checkResults(c.data(), n);
     CHECK(cudaFree(a_d));
     CHECK(cudaFree(b_d));
     CHECK(cudaFree(c_d));
+    return result;
 }
 // resource acquistion is initilisation -> self managed cudamalloc, similar to with block.
-void vecAddManaged(float *a, float *b, float *c, int n)
+bool vecAddManaged(int n, size_t bytes)
 {
 
-    const size_t bytes = n * sizeof(float);
-    float *a_g = nullptr;
-    float *b_g = nullptr;
-    float *c_g = nullptr;
-    CHECK(cudaMallocManaged(&a_g, bytes));
-    CHECK(cudaMallocManaged(&b_g, bytes));
-    CHECK(cudaMallocManaged(&c_g, bytes));
+    float *a = nullptr;
+    float *b = nullptr;
+    float *c = nullptr;
+    initInputs(a, b, n);
+    CHECK(cudaMallocManaged(&a, bytes));
+    CHECK(cudaMallocManaged(&b, bytes));
+    CHECK(cudaMallocManaged(&c, bytes));
 
     const int block_size = 256;
     const int n_blocks = (n + block_size - 1) / block_size;
 
-    vecAddKernel<<<n_blocks, block_size>>>(a_g, b_g, c_g, n);
+    vecAddKernel<<<n_blocks, block_size>>>(a, b, c, n);
     CHECK(cudaGetLastError());
     CHECK(cudaDeviceSynchronize());
+    bool result = checkResults(c, n);
+    CHECK(cudaFree(a));
+    CHECK(cudaFree(b));
+    CHECK(cudaFree(c));
+    return result;
 }
 
 int main(int argc, char **argv)
@@ -77,22 +108,20 @@ int main(int argc, char **argv)
     // usage: ./vecadd [explicit|managed] [n]
     const std::string method = (argc > 1) ? argv[1] : "explicit";
     const int n = (argc > 2) ? std::stoi(argv[2]) : 10000;
-    std::vector<float> a(n, 1.0f);
-    std::vector<float> b(n, 2.0f);
-    std::vector<float> c(n);
+    const size_t bytes = n * sizeof(float);
+    bool ok;
     if (method == "explicit")
     {
-        vecAdd(a.data(), b.data(), c.data(), n);
+        ok = vecAdd(n, bytes);
     }
     else if (method == "managed")
     {
-        vecAddManaged(a.data(), b.data(), c.data(), n);
+        ok = vecAddManaged(n, bytes);
     }
     else
     {
         fprintf(stderr, "unknown methood '%s'\nusage: %s [explicit|managed] [n]\n", method.c_str(), argv[0]);
         return 1;
     }
-
-    return 0;
+    return ok ? 0 : 1;
 }

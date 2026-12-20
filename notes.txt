@@ -1,3 +1,50 @@
 compute-sanitizer - catches oob / misalinged read writes, races between threads for shared mem, rading device memory not yet written etc e.g `compute-sanitizer ./vecadd`
 
 nvprof -> basic gpu and api timings e.g `nvprof ./vecadd`
+
+
+cuda-gdb can be useed for debugging, for example
+cuda-gdb --args ./vecadd managed -> run -> bt (backtrace)
+
+'''
+(base) me$ cuda-gdb --args ./vecadd managed
+NVIDIA (R) cuda-gdb 12.9
+Portions Copyright (C) 2007-2025 NVIDIA Corporation
+Based on GNU gdb 14.2
+Copyright (C) 2023 Free Software Foundation, Inc.
+License GPLv3+: GNU GPL version 3 or later <http://gnu.org/licenses/gpl.html>
+This is free software: you are free to change and redistribute it.
+There is NO WARRANTY, to the extent permitted by law.
+Type "show copying" and "show warranty" for details.
+This CUDA-GDB was configured as "x86_64-pc-linux-gnu".
+Type "show configuration" for configuration details.
+For bug reporting instructions, please see:
+<https://forums.developer.nvidia.com/c/developer-tools/cuda-developer-tools/cuda-gdb>.
+Find the CUDA-GDB manual and other documentation resources online at:
+    <https://docs.nvidia.com/cuda/cuda-gdb/index.html>.
+
+For help, type "help".
+Type "apropos word" to search for commands related to "word"...
+Reading symbols from ./vecadd...
+(cuda-gdb) run
+Starting program: /home/password/programming_massively_parallel_programs/chapter2 - heterogeneous data parallel computing/vecAdd/vecadd managed
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/lib/x86_64-linux-gnu/libthread_db.so.1".
+
+Program received signal SIGSEGV, Segmentation fault.
+0x000055555555cd48 in initInputs (a=0x0, b=0x0, n=10000) at ./vecadd.cu:30
+30              a[i] = 1.0f;
+(cuda-gdb) bt
+#0  0x000055555555cd48 in initInputs (a=0x0, b=0x0, n=10000) at ./vecadd.cu:30
+#1  0x000055555555d647 in vecAddManaged (n=10000, bytes=40000) at ./vecadd.cu:87
+#2  0x000055555555db93 in main (argc=2, argv=0x7fffffffd4a8) at ./vecadd.cu:117
+(cuda-gdb) Quit
+(cuda-gdb) Quit
+(cuda-gdb) quit
+A debugging session is active.
+
+        Inferior 1 [process 44167] will be killed.
+
+Quit anyway? (y or n) y
+
+'''
