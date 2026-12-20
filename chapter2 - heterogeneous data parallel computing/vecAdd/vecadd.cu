@@ -55,7 +55,7 @@ bool vecAdd(int n, size_t bytes)
     float *b_d = nullptr;
     float *c_d = nullptr;
 
-    // move data to device DRAM, manged move so dont have to remember to free (just like with using std::vector vs float* and manually allocating size)
+    // move data to device DRAM
     CHECK(cudaMalloc(&a_d, bytes));
     CHECK(cudaMalloc(&b_d, bytes));
     CHECK(cudaMalloc(&c_d, bytes));
@@ -78,17 +78,17 @@ bool vecAdd(int n, size_t bytes)
     CHECK(cudaFree(c_d));
     return result;
 }
-// resource acquistion is initilisation -> self managed cudamalloc, similar to with block.
+
 bool vecAddManaged(int n, size_t bytes)
 {
 
     float *a = nullptr;
     float *b = nullptr;
     float *c = nullptr;
-    initInputs(a, b, n);
     CHECK(cudaMallocManaged(&a, bytes));
     CHECK(cudaMallocManaged(&b, bytes));
     CHECK(cudaMallocManaged(&c, bytes));
+    initInputs(a, b, n);
 
     const int block_size = 256;
     const int n_blocks = (n + block_size - 1) / block_size;
