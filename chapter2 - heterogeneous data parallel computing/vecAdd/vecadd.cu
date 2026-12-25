@@ -206,27 +206,33 @@ int main(int argc, char **argv)
         {"managed", benchVecAddManaged},
     };
 
-    float ms;
+    bool ok = true;
     if (method == "explicit")
     {
-        ms = vecAdd(n);
+        ok = vecAdd(n);
     }
     else if (method == "managed")
     {
-        ms = vecAddManaged(n);
+        ok = vecAddManaged(n);
     }
     else if (method == "bench")
     {
         for (const Method &m : methods)
         {
             const float ms = m.method(n);
+            if (ms < 0)
+            {
+                ok = false;
+            }
             printf("'%s' best run time: %f\n", m.name, ms);
+            float bandwidth = (n * sizeof(float) * 3 * 1e-9) / (ms * 1e-3);
+            printf("'%s' best run bandwidth: %f GB/s\n", m.name, bandwidth);
         }
     }
     else
     {
-        fprintf(stderr, "unknown methood '%s'\nusage: %s [explicit|managed] [n]\n", method.c_str(), argv[0]);
+        fprintf(stderr, "unknown method '%s'\nusage: %s [explicit|managed|bench] [n]\n", method.c_str(), argv[0]);
         return 1;
     }
-    return ms ? -1 : 1;
+    return ok ? 0 : 1;
 }

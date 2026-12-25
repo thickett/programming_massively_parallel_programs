@@ -70,8 +70,9 @@ interesting it refers to a pair of devices, and peer-to-peer, but i only have a 
 Also interestingly, even on the self-managed version, where we manually move the data outside of the kernel e.g 'cudaMalloc(&a_d, bytes)' we arnt getting great use of our bandwidth:
 
 
-for n = 1e7 = 3 * 4e-2gB in 0.7ms -> 1.2e-1gb / (7e-4) s = ~171 GB/s which is ~53% of the theoretical bandwidth 320Gb/s (going larger doesnt really fix this)
+for n = 1e8 = 3 * 4e-2gB in 4.9ms -> 1.2gb / (4.9e-3) s = 242 GB/s which is ~76% of the theoretical bandwidth 320Gb/s 
+for n = 1e7 = 3 * 4e-2gB in 0.7ms -> 1.2e-1gb / (7e-4) s = ~171 GB/s which is ~53% of the theoretical bandwidth 320Gb/s 
 for n = 1e6 = 3 * 4e-3gB in 0.07ms
-for n = 1e5 = 3 * 4e-3gB  in 0.01ms
-for n = 1e4 = 3 * 4e-2gB  in 0.004096ms
-for n = 1e3 = 3 * 4e-1gB  in 0.004096ms (launch overhead bound somewhere between 1e3 and 1e5)
+for n = 1e5 = 3 * 4e-4gB  in 0.01ms
+for n = 1e4 = 3 * 4e-5gB  in 0.004096ms
+for n = 1e3 = 3 * 4e-6gB  in 0.004096ms (launch overhead bound somewhere between 1e3 and 1e5)
