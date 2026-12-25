@@ -23,6 +23,47 @@ __global__ void vecAddKernel(float *a, float *b, float *c, int n)
     }
 }
 
+using BenchFn = float (*)(int);
+struct Method
+{
+    const char *name;
+    BenchFn method;
+};
+
+float timeKernel(float *a, float *b, float *c, int n, int warmup = 5, int reps = 20)
+{
+
+    cudaEvent_t start, stop;
+    CHECK(cudaEventCreate(&start));
+    CHECK(cudaEventCreate(&stop));
+    int block_size = 256;
+    int n_blocks = (n + block_size - 1) / block_size;
+    for (int i = 0; i < warmup; i++)
+    {
+
+        vecAddKernel<<<n_blocks, block_size>>>(a, b, c, n);
+    }
+    CHECK(cudaGetLastError());
+    CHECK(cudaDeviceSynchronize());
+
+    float best_ms = 1e30f;
+    for (int i = 0; i < reps; i++)
+    {
+        CHECK(cudaEventRecord(start));
+        vecAddKernel<<<n_blocks, block_size>>>(a, b, c, n);
+        CHECK(cudaEventRecord(stop));
+        CHECK(cudaEventSynchronize(stop));
+
+        float ms = 0.0f;
+        CHECK(cudaEventElapsedTime(&ms, start, stop));
+        best_ms = std::min(best_ms, ms);
+    }
+    CHECK(cudaGetLastError());
+    CHECK(cudaEventDestroy(start));
+    CHECK(cudaEventDestroy(stop));
+    return best_ms;
+}
+
 void initInputs(float *a, float *b, int n)
 {
     for (int i = 0; i < n; i++)
@@ -45,8 +86,9 @@ bool checkResults(const float *c, int n)
     return true;
 }
 
-bool vecAdd(int n, size_t bytes)
+bool vecAdd(int n)
 {
+    const size_t bytes = n * sizeof(float);
     std::vector<float> a(n, 1.0f);
     std::vector<float> b(n, 2.0f);
     std::vector<float> c(n);
@@ -68,9 +110,9 @@ bool vecAdd(int n, size_t bytes)
     const int n_blocks = (n + block_size - 1) / block_size;
 
     vecAddKernel<<<n_blocks, block_size>>>(a_d, b_d, c_d, n);
+    CHECK(cudaGetLastError());
 
     CHECK(cudaMemcpy(c.data(), c_d, bytes, cudaMemcpyDeviceToHost));
-    CHECK(cudaGetLastError());
     CHECK(cudaDeviceSynchronize());
     bool result = checkResults(c.data(), n);
     CHECK(cudaFree(a_d));
@@ -78,10 +120,40 @@ bool vecAdd(int n, size_t bytes)
     CHECK(cudaFree(c_d));
     return result;
 }
-
-bool vecAddManaged(int n, size_t bytes)
+float benchVecAdd(int n)
 {
+    const size_t bytes = n * sizeof(float);
+    std::vector<float> a(n, 1.0f);
+    std::vector<float> b(n, 2.0f);
+    std::vector<float> c(n);
 
+    float *a_d = nullptr;
+    float *b_d = nullptr;
+    float *c_d = nullptr;
+
+    // move data to device DRAM
+    CHECK(cudaMalloc(&a_d, bytes));
+    CHECK(cudaMalloc(&b_d, bytes));
+    CHECK(cudaMalloc(&c_d, bytes));
+
+    CHECK(cudaMemcpy(a_d, a.data(), bytes, cudaMemcpyHostToDevice));
+    CHECK(cudaMemcpy(b_d, b.data(), bytes, cudaMemcpyHostToDevice));
+
+    float ms = timeKernel(a_d, b_d, c_d, n);
+    CHECK(cudaGetLastError());
+
+    CHECK(cudaMemcpy(c.data(), c_d, bytes, cudaMemcpyDeviceToHost));
+    CHECK(cudaDeviceSynchronize());
+    float ok = checkResults(c.data(), n);
+    CHECK(cudaFree(a_d));
+    CHECK(cudaFree(b_d));
+    CHECK(cudaFree(c_d));
+    return ok ? ms : -1.0f;
+}
+
+bool vecAddManaged(int n)
+{
+    const size_t bytes = n * sizeof(float);
     float *a = nullptr;
     float *b = nullptr;
     float *c = nullptr;
@@ -102,26 +174,59 @@ bool vecAddManaged(int n, size_t bytes)
     CHECK(cudaFree(c));
     return result;
 }
+float benchVecAddManaged(int n)
+{
+    const size_t bytes = n * sizeof(float);
+    float *a = nullptr;
+    float *b = nullptr;
+    float *c = nullptr;
+    CHECK(cudaMallocManaged(&a, bytes));
+    CHECK(cudaMallocManaged(&b, bytes));
+    CHECK(cudaMallocManaged(&c, bytes));
+    initInputs(a, b, n);
+
+    float ms = timeKernel(a, b, c, n);
+    CHECK(cudaGetLastError());
+    CHECK(cudaDeviceSynchronize());
+    float ok = checkResults(c, n);
+    CHECK(cudaFree(a));
+    CHECK(cudaFree(b));
+    CHECK(cudaFree(c));
+    return ok ? ms : -1.0f;
+}
 
 int main(int argc, char **argv)
 {
-    // usage: ./vecadd [explicit|managed] [n]
+    // usage: ./vecadd [explicit|managed|bench] [n]
     const std::string method = (argc > 1) ? argv[1] : "explicit";
     const int n = (argc > 2) ? std::stoi(argv[2]) : 10000;
-    const size_t bytes = n * sizeof(float);
-    bool ok;
+
+    const Method methods[] = {
+        {"explicit", benchVecAdd},
+        {"managed", benchVecAddManaged},
+    };
+
+    float ms;
     if (method == "explicit")
     {
-        ok = vecAdd(n, bytes);
+        ms = vecAdd(n);
     }
     else if (method == "managed")
     {
-        ok = vecAddManaged(n, bytes);
+        ms = vecAddManaged(n);
+    }
+    else if (method == "bench")
+    {
+        for (const Method &m : methods)
+        {
+            const float ms = m.method(n);
+            printf("'%s' best run time: %f\n", m.name, ms);
+        }
     }
     else
     {
         fprintf(stderr, "unknown methood '%s'\nusage: %s [explicit|managed] [n]\n", method.c_str(), argv[0]);
         return 1;
     }
-    return ok ? 0 : 1;
+    return ms ? -1 : 1;
 }

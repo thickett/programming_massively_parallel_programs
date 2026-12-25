@@ -49,3 +49,29 @@ This can happen because of short execution duration of CUDA APIs and low timer r
 ##### At ~9 TFLOP/s, how long do n = 1e8 FLOPs take? Compare that with your memory time. That gap is what "massively memory-bound" means in numbers.
 
 1e8 / 9e12 = 1.1e-2ms 
+
+managed vecadd is ~10x slower where managed is using `cudaMallocManaged` it seems like this isnt allocating on device at all and falling back to cpu memory
+e.g its having to re-move the data over during the kernal run time. Claude seems to think this is due to concurrentManagedAccess being set to 0 by default in WSL. 
+```
+SUCCESS: all 1000000 results correct
+'explicit' best run time: 0.074752
+SUCCESS: all 1000000 results correct
+'managed' best run time: 0.728064
+```
+
+infact, if i run this under nvprof i get:
+```
+==3378== NVPROF is profiling process 3378, command: ./vecadd bench 1000000
+==3378== Warning: Unified Memory Profiling is not supported on the current configuration because a pair of devices without peer-to-peer support is detected on this multi-GPU setup. When peer mappings are not available, system falls back to using zero-copy memory. It can cause kernels, which access unified memory, to run slower. More details can be found at: http://docs.nvidia.com/cuda/cuda-c
+```
+interesting it refers to a pair of devices, and peer-to-peer, but i only have a single device! either way we can clearly say it saying we are falling back to zero-copy memory, which means the gpu is reading host memory directly over PCIe every time rather, rather than the faster DRAM access, in our case our bandwidth here would be maxed out at ~12GB/s (PCIe) rather than ~320gB(DRAM)
+
+
+Also interestingly, even on the self-managed version, where we manually move the data outside of the kernel e.g 'cudaMalloc(&a_d, bytes)' we arnt getting great use of our bandwidth:
+
+
+for n = 1e7 = 3 * 4e-2gB in 0.7ms -> 1.2e-1gb / (7e-4) s = ~171 GB/s which is ~53% of the theoretical bandwidth 320Gb/s (going larger doesnt really fix this)
+for n = 1e6 = 3 * 4e-3gB in 0.07ms
+for n = 1e5 = 3 * 4e-3gB  in 0.01ms
+for n = 1e4 = 3 * 4e-2gB  in 0.004096ms
+for n = 1e3 = 3 * 4e-1gB  in 0.004096ms (launch overhead bound somewhere between 1e3 and 1e5)
