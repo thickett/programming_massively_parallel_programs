@@ -22,7 +22,6 @@ __global__ void vecAddKernel(float *a, float *b, float *c, int n)
         c[i] = a[i] + b[i];
     }
 }
-
 using BenchFn = float (*)(int);
 struct Method
 {
@@ -225,7 +224,7 @@ int main(int argc, char **argv)
                 ok = false;
             }
             printf("'%s' best run time: %f\n", m.name, ms);
-            float bandwidth = (n * sizeof(float) * 3 * 1e-9) / (ms * 1e-3);
+            const double bandwidth = (n * sizeof(float) * 3 * 1e-9) / (ms * 1e-3);
             printf("'%s' best run bandwidth: %f GB/s\n", m.name, bandwidth);
         }
     }
